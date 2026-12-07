@@ -3,8 +3,18 @@ package com.example.traders
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.traders.core.network.di.AppContainer
 import com.example.traders.feature.auth.LoginScreen
+import com.example.traders.feature.auth.dashboard.DashboardScreen
+import com.example.traders.feature.auth.dashboard.DashboardViewModel
+import com.example.traders.feature.auth.dashboard.DashboardViewModelFactory
 import com.example.traders.ui.theme.TradersTheme
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 
 class MainActivity : ComponentActivity() {
@@ -12,19 +22,43 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 //        enableEdgeToEdge()
         setContent {
-            TradersTheme {
-               LoginScreen(
-                   onLoginClick = { phone, password ->
+            var isLoggedIn by remember {
+                mutableStateOf(false)
+            }
+            val dashboardViewModel: DashboardViewModel =
+                viewModel(
+                    factory = DashboardViewModelFactory(
+                        AppContainer.dashboardRepository
+                    )
+                )
+
+            if (isLoggedIn) {
+
+                DashboardScreen(
+                    viewModel = dashboardViewModel
+                )
+
+            } else {
+                LoginScreen(
+                    onLoginClick = { phone, password ->
+                        if (
+                            phone.isNotBlank() && password.isNotBlank()
+                        ) {
+                            isLoggedIn = true
+                        }
+
 //                       Toast.makeText(
 //                           this,"login clicked",
 //                           Toast.LENGTH_SHORT
 //                       ).show()
-                   }
-               )
+                    }
+                )
+
             }
         }
     }
 }
+
 
 //@Composable
 //fun LoginScreen(
