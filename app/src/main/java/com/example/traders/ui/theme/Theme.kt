@@ -17,9 +17,12 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    primary = AppColors.Primary,
+    secondary = AppColors.PrimaryDark,
+    tertiary = AppColors.Success,
+    background = AppColors.Background,
+    surface = AppColors.Surface,
+    onPrimary = AppColors.OnPrimary
 
     /* Other default colors to override
     background = Color(0xFFFFFBFE),

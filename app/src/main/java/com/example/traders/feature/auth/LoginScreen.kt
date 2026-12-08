@@ -1,283 +1,251 @@
 package com.example.traders.feature.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.traders.core.constants.AppStrings
+import com.example.traders.feature.auth.constants.AuthStrings
+import com.example.traders.ui.theme.AppColors
+import kotlinx.coroutines.delay
+import java.util.Calendar
 
+/**
+ * @param onLogin returns true when the phone/password are valid.
+ */
 @Composable
 fun LoginScreen(
-    onLoginClick: (String, String) -> Unit
+    onLogin: (phone: String, password: String) -> Boolean
 ) {
-
     var phoneNumber by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    val year = remember { Calendar.getInstance().get(Calendar.YEAR) }
 
-    val purpleGradient = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF24235D),
-            Color(0xFF4238BD)
-        )
-    )
+    // Same short "Opening…" pause as the web portal, then validate.
+    LaunchedEffect(isSubmitting) {
+        if (isSubmitting) {
+            delay(600)
+            if (!onLogin(phoneNumber, password)) {
+                errorText = AuthStrings.INVALID_LOGIN_ERROR
+            }
+            isSubmitting = false
+        }
+    }
 
-    val buttonGradient = Brush.horizontalGradient(
-        colors = listOf(
-            Color(0xFF5144E9),
-            Color(0xFF8038ED)
-        )
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = AppColors.Primary,
+        unfocusedBorderColor = AppColors.InputBorder,
+        focusedContainerColor = AppColors.SurfaceMuted,
+        unfocusedContainerColor = AppColors.SurfaceMuted,
+        cursorColor = AppColors.Primary
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(purpleGradient),
+            .background(AppColors.PrimaryDark)
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
-
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 360.dp)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
-            ),
-            elevation = CardDefaults.cardElevation(
-                defaultElevation = 8.dp
-            )
+                .fillMaxWidth(0.9f)
+                .widthIn(max = 420.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = AppColors.Surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = 27.dp,
-                        vertical = 30.dp
-                    ),
+                    .padding(horizontal = 24.dp, vertical = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-
-                // Logo and App Name
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
+                // Brand
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                Color(0xFF6939EA),
-                                RoundedCornerShape(11.dp)
-                            ),
+                            .size(48.dp)
+                            .background(AppColors.Primary, RoundedCornerShape(13.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "🐓",
-                            fontSize = 23.sp
-                        )
+                        Text(text = AppStrings.APP_LOGO_EMOJI, fontSize = 24.sp)
                     }
-
-                    Spacer(modifier = Modifier.width(11.dp))
-
+                    Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "sushma traders",
-                            fontSize = 15.sp,
+                            text = AppStrings.APP_NAME,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF211D4C)
+                            color = AppColors.PrimaryDark
                         )
-
                         Text(
-                            text = "Daily Shop & Bill Book",
-                            fontSize = 10.sp,
-                            color = Color(0xFF77778B)
+                            text = AppStrings.APP_TAGLINE,
+                            fontSize = 12.sp,
+                            color = AppColors.TextSecondary
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(21.dp))
-
-                // Login Heading
-
+                Spacer(Modifier.height(26.dp))
                 Text(
-                    text = "Login",
+                    text = AuthStrings.LOGIN_TITLE,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF191C2C)
+                    color = AppColors.TextPrimary
                 )
-
-                Spacer(modifier = Modifier.height(7.dp))
-
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Enter your phone number & password",
-                    fontSize = 12.sp,
-                    color = Color(0xFF707589)
+                    text = AuthStrings.LOGIN_SUBTITLE,
+                    fontSize = 13.sp,
+                    color = AppColors.TextSecondary
+                )
+                Spacer(Modifier.height(24.dp))
+
+                // Phone
+                FieldLabel(AuthStrings.PHONE_LABEL)
+                OutlinedTextField(
+                    value = phoneNumber,
+                    onValueChange = { value ->
+                        phoneNumber = value.filter { it.isDigit() }.take(AuthStrings.PHONE_MAX_LENGTH)
+                        errorText = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(AuthStrings.PHONE_HINT, fontSize = 14.sp) },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
                 )
 
-                Spacer(modifier = Modifier.height(25.dp))
-
-                // Phone Number
-
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-
-                    Text(
-                        text = "Phone Number",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF30364A)
-                    )
-
-                    Spacer(modifier = Modifier.height(7.dp))
-
-                    OutlinedTextField(
-                        value = phoneNumber,
-                        onValueChange = {
-                            phoneNumber = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                "Enter your phone number",
-                                fontSize = 12.sp
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Phone
-                        ),
-                        shape = RoundedCornerShape(9.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF6545E9),
-                            unfocusedBorderColor = Color(0xFFD9DCE3),
-                            focusedContainerColor = Color(0xFFF8F9FB),
-                            unfocusedContainerColor = Color(0xFFF8F9FB)
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(15.dp))
+                Spacer(Modifier.height(16.dp))
 
                 // Password
-
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-
-                    Text(
-                        text = "Password",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF30364A)
-                    )
-
-                    Spacer(modifier = Modifier.height(7.dp))
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                "Enter your password",
-                                fontSize = 12.sp
+                FieldLabel(AuthStrings.PASSWORD_LABEL)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        errorText = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(AuthStrings.PASSWORD_HINT, fontSize = 14.sp) },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff
+                                else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) AuthStrings.HIDE_PASSWORD
+                                else AuthStrings.SHOW_PASSWORD,
+                                tint = AppColors.TextSecondary
                             )
-                        },
-                        singleLine = true,
-                        visualTransformation =
-                            if (passwordVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    passwordVisible = !passwordVisible
-                                }
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        if (passwordVisible) {
-                                            Icons.Outlined.VisibilityOff
-                                        } else {
-                                            Icons.Outlined.Visibility
-                                        },
-                                    contentDescription = "Toggle password"
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password
-                        ),
-                        shape = RoundedCornerShape(9.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF6545E9),
-                            unfocusedBorderColor = Color(0xFFD9DCE3),
-                            focusedContainerColor = Color(0xFFF8F9FB),
-                            unfocusedContainerColor = Color(0xFFF8F9FB)
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
+                )
+
+                errorText?.let { error ->
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = AppColors.DangerSoft,
+                        border = BorderStroke(1.dp, AppColors.DangerLight)
+                    ) {
+                        Text(
+                            text = error,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            color = AppColors.Danger,
+                            fontSize = 13.sp
                         )
-                    )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(17.dp))
+                Spacer(Modifier.height(20.dp))
 
-                // Login Button
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .background(
-                            buttonGradient,
-                            RoundedCornerShape(8.dp)
-                        )
-                        .clickable {
-                            onLoginClick(phoneNumber, password)
-                        },
-                    contentAlignment = Alignment.Center
+                Button(
+                    onClick = {
+                        if (phoneNumber.isBlank() || password.isBlank()) {
+                            errorText = AuthStrings.EMPTY_FIELDS_ERROR
+                        } else {
+                            errorText = null
+                            isSubmitting = true
+                        }
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Primary,
+                        contentColor = AppColors.OnPrimary,
+                        disabledContainerColor = AppColors.Primary.copy(alpha = 0.7f),
+                        disabledContentColor = AppColors.OnPrimary
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
                 ) {
-
-                    Text(
-                        text = "⇥   Login",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    if (isSubmitting) {
+                        Text(AuthStrings.LOGGING_IN, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(AuthStrings.LOGIN_BUTTON, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(21.dp))
-
-                // Footer
-
+                Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "Poultry Van © 2026 — Daily Accounts",
-                    fontSize = 10.sp,
-                    color = Color(0xFF9299AC)
+                    text = AuthStrings.FOOTER_PREFIX + year + AuthStrings.FOOTER_SUFFIX,
+                    fontSize = 12.sp,
+                    color = AppColors.TextHint
                 )
             }
         }
     }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = AppColors.TextPrimary
+    )
 }

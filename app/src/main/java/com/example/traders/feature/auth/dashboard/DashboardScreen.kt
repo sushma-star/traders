@@ -1,549 +1,322 @@
 package com.example.traders.feature.auth.dashboard
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import com.example.traders.core.constants.AppStrings
+import com.example.traders.core.ui.components.*
+import com.example.traders.core.util.DateUtils
+import com.example.traders.core.util.formatRupees
+import com.example.traders.data.model.Shop
+import com.example.traders.feature.auth.dashboard.constants.DashboardStrings
+import com.example.traders.feature.main.AppTab
+import com.example.traders.feature.main.AppUiState
+import com.example.traders.feature.main.AppViewModel
+import com.example.traders.feature.orders.TakeOrdersDialog
+import com.example.traders.feature.payments.AddPaymentDialog
+import com.example.traders.feature.payments.CollectPaymentsDialog
+import com.example.traders.feature.payments.PaymentRow
+import com.example.traders.feature.shops.ShopFormDialog
+import com.example.traders.ui.theme.AppColors
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    viewModel: DashboardViewModel
+    state: AppUiState,
+    viewModel: AppViewModel,
+    onNavigate: (AppTab) -> Unit,
+    onOpenHistory: (String) -> Unit
 ) {
+    val dashboard = remember(state.data) { buildDashboardState(state.data) }
 
-    val state by viewModel.uiState.collectAsState()
+    var showTakeOrder by remember { mutableStateOf(false) }
+    var showCollect by remember { mutableStateOf(false) }
+    var showAddShop by remember { mutableStateOf(false) }
+    var payShop by remember { mutableStateOf<ShopDue?>(null) }
 
-    val drawerState = rememberDrawerState(
-        initialValue = DrawerValue.Closed
-    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        state.error?.let { item(key = "error") { ErrorBanner(text = it, onRetry = viewModel::refresh) } }
 
-    val scope = rememberCoroutineScope()
+        // Header
+        item(key = "header") {
+            Column {
+                Pill(
+                    text = DateUtils.display(dashboard.today),
+                    background = AppColors.PrimaryLight,
+                    content = AppColors.PrimaryDark,
+                    icon = Icons.Outlined.CalendarToday
+                )
+                Spacer(Modifier.height(8.dp))
+                ScreenHeader(DashboardStrings.HEADING, DashboardStrings.SUBHEADING)
+            }
+        }
 
-    var selectedMenu by remember {
-        mutableStateOf("Home")
+        // Quick actions
+        item(key = "actions") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(
+                    text = AppStrings.TAKE_ORDER,
+                    onClick = { showTakeOrder = true },
+                    icon = Icons.Outlined.Inventory2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton(
+                        text = DashboardStrings.COLLECT_PAYMENT,
+                        onClick = { showCollect = true },
+                        icon = Icons.Outlined.Payments,
+                        style = ButtonStyle.Success,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AppButton(
+                        text = AppStrings.ADD_SHOP,
+                        onClick = { showAddShop = true },
+                        icon = Icons.Outlined.AddBusiness,
+                        style = ButtonStyle.Outline,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Overview cards
+        item(key = "overview") {
+            val hasDue = dashboard.totalDue > 0
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiCard(
+                    label = DashboardStrings.PENDING_DUES,
+                    value = formatRupees(dashboard.totalDue),
+                    valueColor = if (hasDue) AppColors.Danger else AppColors.TextPrimary,
+                    hint = if (hasDue) DashboardStrings.PENDING_HINT else DashboardStrings.ALL_CLEARED_HINT,
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    iconTint = if (hasDue) AppColors.Danger else AppColors.Success,
+                    iconBackground = if (hasDue) AppColors.DangerLight else AppColors.SuccessLight
+                )
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    KpiCard(
+                        label = DashboardStrings.TODAY_COLLECTIONS,
+                        value = formatRupees(dashboard.todayCollection),
+                        valueColor = AppColors.Success,
+                        hint = DashboardStrings.COLLECTIONS_HINT,
+                        icon = Icons.Outlined.CurrencyRupee,
+                        iconTint = AppColors.Success,
+                        iconBackground = AppColors.SuccessLight,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    KpiCard(
+                        label = DashboardStrings.TODAY_LOAD,
+                        value = dashboard.todayLoadBoxes.toString() + " " + AppStrings.BOXES,
+                        hint = DashboardStrings.LOAD_HINT,
+                        icon = Icons.Outlined.Inventory2,
+                        iconTint = AppColors.Warning,
+                        iconBackground = AppColors.WarningLight,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            }
+        }
+
+        // Weighing progress
+        item(key = "weighing") {
+            val w = dashboard.weighing
+            AppCard(onClick = { onNavigate(AppTab.Load) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Outlined.Scale, AppColors.Primary, AppColors.PrimaryLight, 36.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(DashboardStrings.WEIGHING_TITLE, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
+                        Text(
+                            text = if (w.total == 0) DashboardStrings.NO_ORDERS_TODAY
+                            else DashboardStrings.shopsDone(w.delivered, w.total, w.pending),
+                            fontSize = 12.sp,
+                            color = AppColors.TextSecondary
+                        )
+                    }
+                    LinkText(DashboardStrings.OPEN_LOAD) { onNavigate(AppTab.Load) }
+                }
+                if (w.total > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LinearProgressIndicator(
+                            progress = { w.percent / 100f },
+                            modifier = Modifier.weight(1f).height(8.dp),
+                            color = AppColors.Primary,
+                            trackColor = AppColors.PrimaryLight,
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(w.percent.toString() + AppStrings.PERCENT, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
+                    }
+                }
+            }
+        }
+
+        // Top balance shops
+        item(key = "top_shops") {
+            AppCard {
+                SectionTitle(
+                    title = DashboardStrings.TOP_BALANCE_TITLE,
+                    icon = Icons.Outlined.ErrorOutline,
+                    iconTint = AppColors.Danger,
+                    count = dashboard.pendingShopsCount,
+                    trailing = { LinkText(DashboardStrings.VIEW_ALL) { onNavigate(AppTab.Shops) } }
+                )
+                if (dashboard.topDueShops.isEmpty()) {
+                    EmptyState(
+                        title = DashboardStrings.ALL_DUES_CLEARED,
+                        message = DashboardStrings.ALL_DUES_CLEARED_SUB,
+                        icon = Icons.Outlined.CheckCircle,
+                        background = AppColors.PrimarySoft,
+                        borderColor = AppColors.PrimaryLight,
+                        textColor = AppColors.PrimaryDark
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dashboard.topDueShops.forEach { item ->
+                            key(item.shop.id.ifBlank { item.shop.name }) {
+                                ShopDueRow(
+                                    item = item,
+                                    onHistory = { onOpenHistory(item.shop.name) },
+                                    onCollect = { payShop = item }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recent payments
+        item(key = "recent_payments") {
+            AppCard {
+                SectionTitle(
+                    title = DashboardStrings.RECENT_PAYMENTS_TITLE,
+                    icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                    iconTint = AppColors.Primary,
+                    trailing = { LinkText(DashboardStrings.ALL_PAYMENTS) { onNavigate(AppTab.Payments) } }
+                )
+                if (dashboard.recentPayments.isEmpty()) {
+                    EmptyState(title = DashboardStrings.NO_PAYMENTS_TITLE, message = DashboardStrings.NO_PAYMENTS)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dashboard.recentPayments.forEach { payment ->
+                            key(payment.id) { PaymentRow(payment = payment) }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "bottom_space") { Spacer(Modifier.height(4.dp)) }
     }
 
-    val today = LocalDate.now().format(
-        DateTimeFormatter.ofPattern("dd-MM-yyyy")
-    )
+    // Dialogs
+    if (showTakeOrder) {
+        TakeOrdersDialog(
+            data = state.data,
+            isSaving = state.isSaving,
+            onDismiss = { showTakeOrder = false },
+            onSave = { date, boxes -> viewModel.saveOrdersBulk(date, boxes) { showTakeOrder = false } }
+        )
+    }
+    if (showCollect) {
+        CollectPaymentsDialog(
+            data = state.data,
+            isSaving = state.isSaving,
+            onDismiss = { showCollect = false },
+            onSave = { list -> viewModel.savePayments(list) { showCollect = false } }
+        )
+    }
+    if (showAddShop) {
+        ShopFormDialog(
+            editing = null,
+            isSaving = state.isSaving,
+            onDismiss = { showAddShop = false },
+            onSave = { form -> viewModel.saveShop(form) { showAddShop = false } }
+        )
+    }
+    payShop?.let { item ->
+        AddPaymentDialog(
+            shopName = item.shop.name,
+            due = item.due,
+            isSaving = state.isSaving,
+            onDismiss = { payShop = null },
+            onSave = { payment -> viewModel.savePayments(listOf(payment)) { payShop = null } }
+        )
+    }
+}
 
-    val menuItems = listOf(
-        "Home",
-        "Chicken Shops",
-        "Today's Load",
-        "Past Orders",
-        "Payments",
-        "Settings"
-    )
-
-    ModalNavigationDrawer(
-
-        drawerState = drawerState,
-
-        drawerContent = {
-
-            ModalDrawerSheet(
-                modifier = Modifier.width(290.dp),
-                drawerContainerColor = Color.White
-            ) {
-
-                // Drawer Header
-
-                Column(
+@Composable
+private fun ShopDueRow(item: ShopDue, onHistory: () -> Unit, onCollect: () -> Unit) {
+    val shop: Shop = item.shop
+    AppCard(color = AppColors.SurfaceMuted, padding = 10.dp, onClick = onHistory) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShopAvatar(shop.name, 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(shop.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = shop.owner.ifBlank { AppStrings.NO_OWNER } + AppStrings.DOT_SEPARATOR + shop.phone,
+                    fontSize = 11.5.sp,
+                    color = AppColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
                     modifier = Modifier
+                        .widthIn(max = 140.dp)
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(AppColors.DangerLight)
                 ) {
-
-                    Text(
-                        text = "🐓 PoliNaidu",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF25215B)
-                    )
-
-                    Text(
-                        text = "TRADERS",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6046EF)
-                    )
-
-                    Spacer(modifier = Modifier.height(5.dp))
-
-                    Text(
-                        text = "Daily Shop & Bill Book",
-                        fontSize = 11.sp,
-                        color = Color.Gray
-                    )
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(item.barPercent / 100f).background(AppColors.Danger))
                 }
-
-                HorizontalDivider(
-                    color = Color(0xFFEAECEF)
-                )
-
-                Text(
-                    text = "DAILY WORK",
-                    modifier = Modifier.padding(
-                        start = 18.dp,
-                        top = 20.dp,
-                        bottom = 8.dp
-                    ),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF9AA5B5)
-                )
-
-                menuItems.forEach { item ->
-
-                    val icon = when (item) {
-                        "Home" -> Icons.Outlined.Home
-                        "Chicken Shops" -> Icons.Outlined.Store
-                        "Today's Load" -> Icons.Outlined.Inventory
-                        "Past Orders" -> Icons.Outlined.History
-                        "Payments" -> Icons.Outlined.Payments
-                        else -> Icons.Outlined.Settings
-                    }
-
-                    NavigationDrawerItem(
-
-                        label = {
-                            Text(
-                                text = item,
-                                fontSize = 13.sp
-                            )
-                        },
-
-                        icon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = item
-                            )
-                        },
-
-                        selected = selectedMenu == item,
-
-                        onClick = {
-
-                            selectedMenu = item
-
-                            scope.launch {
-                                drawerState.close()
-                            }
-
-                            // Other screens can be connected
-                            // to navigation in the next step.
-                        },
-
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 3.dp
-                        ),
-
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor =
-                                Color(0xFFEFEDFF),
-
-                            selectedIconColor =
-                                Color(0xFF5544EB),
-
-                            selectedTextColor =
-                                Color(0xFF5544EB)
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                HorizontalDivider(
-                    color = Color(0xFFEAECEF)
-                )
-
-                Text(
-                    text = "●  Dispatch Active",
-                    modifier = Modifier.padding(18.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF0BA878)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(formatRupees(item.due), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AppColors.Danger)
+                Spacer(Modifier.height(4.dp))
+                AppButton(
+                    text = DashboardStrings.COLLECT,
+                    onClick = onCollect,
+                    style = ButtonStyle.Success,
+                    height = 30.dp
                 )
             }
         }
-
-    ) {
-
-        Scaffold(
-
-            containerColor = Color(0xFFF2F3F6),
-
-            topBar = {
-
-                TopAppBar(
-
-                    title = {
-
-                        Column {
-
-                            Text(
-                                text = "Home Summary",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                text = today,
-                                fontSize = 10.sp,
-                                color = Color.Gray
-                            )
-                        }
-                    },
-
-                    navigationIcon = {
-
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    drawerState.open()
-                                }
-                            }
-                        ) {
-                            Icon(
-                                Icons.Outlined.Menu,
-                                contentDescription = "Menu"
-                            )
-                        }
-                    },
-
-                    actions = {
-
-                        IconButton(
-                            onClick = {
-                                viewModel.refreshDashboard()
-                            }
-                        ) {
-
-                            Icon(
-                                Icons.Outlined.Refresh,
-                                contentDescription = "Refresh",
-                                tint = Color(0xFF5948EF)
-                            )
-                        }
-                    },
-
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.White
-                    )
-                )
-            }
-
-        ) { padding ->
-
-            LazyColumn(
-
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .background(Color(0xFFF2F3F6)),
-
-                contentPadding = PaddingValues(14.dp),
-
-                verticalArrangement =
-                    Arrangement.spacedBy(12.dp)
-
-            ) {
-
-                // Loading
-
-                if (state.isLoading) {
-
-                    item {
-
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFF6046EF)
-                        )
-                    }
-                }
-
-                // Error
-
-                state.error?.let { error ->
-
-                    item {
-
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFFFEEEE)
-                            )
-                        ) {
-
-                            Column(
-                                modifier = Modifier.padding(14.dp)
-                            ) {
-
-                                Text(
-                                    text = error,
-                                    color = Color.Red,
-                                    fontSize = 12.sp
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        viewModel.refreshDashboard()
-                                    }
-                                ) {
-                                    Text("Try Again")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Dashboard Heading
-
-                item {
-
-                    Column {
-
-                        Text(
-                            text = "Today's Summary",
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1B2236)
-                        )
-
-                        Text(
-                            text = "Check your shop collections and balances",
-                            fontSize = 11.sp,
-                            color = Color(0xFF78869D)
-                        )
-                    }
-                }
-
-                // First Row: Pending + Collections
-
-                item {
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-
-                        MetricCard(
-                            title = "PENDING DUES",
-                            value = formatRupees(
-                                state.totalPending
-                            ),
-                            subtitle = "Outstanding balance",
-                            accent = Color(0xFFE53935),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        MetricCard(
-                            title = "COLLECTIONS",
-                            value = formatRupees(
-                                state.todayCollections
-                            ),
-                            subtitle = "Received today",
-                            accent = Color(0xFF079C70),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                // Total Load
-
-                item {
-
-                    MetricCard(
-                        title = "TODAY'S TOTAL LOAD",
-                        value = "${state.todayBoxes} Boxes",
-                        subtitle = "${state.todayWeight} kg delivered",
-                        accent = Color(0xFF5948EF),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // Today's Rate
-
-                item {
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween,
-                            verticalAlignment =
-                                Alignment.CenterVertically
-                        ) {
-
-                            Column {
-
-                                Text(
-                                    text = "Today's Chicken Rate",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-
-                                Text(
-                                    text = "Latest available daily rate",
-                                    fontSize = 10.sp,
-                                    color = Color.Gray
-                                )
-                            }
-
-                            Text(
-                                text = state.todayRate?.let {
-                                    "₹$it"
-                                } ?: "N/A",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = Color(0xFF5948EF)
-                            )
-                        }
-                    }
-                }
-
-                // Top Balance Shops
-
-                item {
-
-                    SectionTitle(
-                        title = "Top Balance Shops",
-                        trailing = "${state.shopBalances.size} shops"
-                    )
-                }
-
-                if (state.shopBalances.isEmpty() &&
-                    !state.isLoading &&
-                    state.error == null
-                ) {
-
-                    item {
-                        Text(
-                            text = "No outstanding shop balances",
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                } else {
-
-                    items(
-                        state.shopBalances.take(5),
-                        key = { it.shopName }
-                    ) { shop ->
-
-                        ShopBalanceItem(shop)
-                    }
-                }
-
-                // Recent Payments Heading
-
-                item {
-
-                    SectionTitle(
-                        title = "Recent Payments"
-                    )
-                }
-
-                // Recent Payment Items
-
-                if (state.recentPayments.isEmpty() &&
-                    !state.isLoading &&
-                    state.error == null
-                ) {
-
-                    item {
-                        Text(
-                            text = "No payments found",
-                            fontSize = 12.sp,
-                            color = Color.Gray
-                        )
-                    }
-
-                } else {
-
-                    items(
-                        state.recentPayments,
-                        key = { it.id }
-                    ) { payment ->
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement =
-                                    Arrangement.SpaceBetween,
-                                verticalAlignment =
-                                    Alignment.CenterVertically
-                            ) {
-
-                                Column(
-                                    modifier = Modifier.weight(1f)
-                                ) {
-
-                                    Text(
-                                        text = payment.point_name,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-
-                                    Spacer(
-                                        modifier = Modifier.height(4.dp)
-                                    )
-
-                                    Text(
-                                        text = "${payment.tx_date} • ${payment.mode}",
-                                        fontSize = 10.sp,
-                                        color = Color.Gray
-                                    )
-                                }
-
-                                Text(
-                                    text = "+${formatRupees(payment.amount)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF079C70)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            }
-        }
+    }
+}
+
+@Composable
+fun LinkText(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+        Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Primary)
+        Spacer(Modifier.width(2.dp))
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AppColors.Primary, modifier = Modifier.size(14.dp))
     }
 }
